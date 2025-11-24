@@ -1,0 +1,59 @@
+name: publish-nuget
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-pack-push:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_FILE: src/CodeCraftKit.EF.Extensions.csproj
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore
+        run: dotnet restore $PROJECT_FILE
+
+      - name: Build
+        run: dotnet build $PROJECT_FILE -c Release --no-restore
+
+      - name: Test
+        run: dotnet test -c Release --no-build --verbosity normal
+
+      - name: Determine version from tag
+        id: version
+        shell: bash
+        run: |
+          REF="${GITHUB_REF_NAME}"
+          VERSION="${REF#v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Pack
+        run: dotnet pack $PROJECT_FILE -c Release -p:PackageVersion=${{ steps.version.outputs.version }} -o $GITHUB_WORKSPACE/artifacts --no-build
+
+      - name: Publish to NuGet
+        run: dotnet nuget push "$GITHUB_WORKSPACE/artifacts/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source "https://api.nuget.org/v3/index.json" --skip-duplicate
+
+      # Optional: also publish to GitHub Packages (requires PAT with write:packages)
+      # - name: Publish to GitHub Packages
+      #   run: dotnet nuget push "$GITHUB_WORKSPACE/artifacts/*.nupkg" --api-key "${{ secrets.GITHUB_TOKEN }}" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --skip-duplicate
