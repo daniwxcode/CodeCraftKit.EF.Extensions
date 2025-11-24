@@ -1,1 +1,3 @@
-<Solution />
+<Solution>
+  <Project Path="src/CodeCraftKit.EF.Extensions.csproj" />
+</Solution>
