@@ -20,14 +20,18 @@ public static class Extensions
             var entityComment = (CommentAttribute?)Attribute.GetCustomAttribute(clrType, typeof(CommentAttribute), inherit: false);
             if (entityComment != null)
             {
+                // EF Core 8+ retire les commentaires du modèle runtime, on ajoute une annotation miroir
                 entityBuilder.ToTable(t => t.HasComment(entityComment.Text));
+                entityBuilder.HasAnnotation("CodeCraftKit:EntityComment", entityComment.Text);
             }
             foreach (var property in clrType.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
             {
                 var propertyComment = (CommentAttribute?)Attribute.GetCustomAttribute(property, typeof(CommentAttribute), inherit: false);
                 if (propertyComment != null)
                 {
-                    entityBuilder.Property(property.Name).HasComment(propertyComment.Text);
+                    // Idem pour les propriétés
+                    var propBuilder = entityBuilder.Property(property.Name).HasComment(propertyComment.Text);
+                    propBuilder.HasAnnotation("CodeCraftKit:PropertyComment", propertyComment.Text);
                 }
             }
         }
@@ -157,6 +161,58 @@ public static class Extensions
         }
     }
 
+    // ---- IMMUTABILITE ----
+    private static void ApplyImmutability(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var clrType = entityType.ClrType;
+            if (clrType == null) continue;
+            bool isImmutableEntity = clrType.GetCustomAttribute<ImmutableEntityAttribute>(false) != null;
+            var entityBuilder = modelBuilder.Entity(clrType);
+
+            foreach (var prop in clrType.GetProperties(BindingFlags.Instance | BindingFlags.Public))
+            {
+                bool propImmutable = prop.GetCustomAttribute<ImmutableAttribute>(false) != null;
+                if (propImmutable)
+                {
+                    // Empêcher modification après insertion
+                    entityBuilder.Property(prop.Name).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
+                }
+            }
+
+            if (isImmutableEntity)
+            {
+                // Annotation pour usage runtime (ex: interception SaveChanges)
+                entityBuilder.HasAnnotation("CodeCraftKit:ImmutableEntity", true);
+            }
+        }
+    }
+
+    // ---- PROTECTION BASE DE DONNEES ----
+    private static void ApplyDatabaseProtection(ModelBuilder modelBuilder)
+    {
+        // Générer triggers SQL pour empêcher UPDATE/DELETE direct (SQLite support basique via raise)
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var clrType = entityType.ClrType;
+            if (clrType == null) continue;
+            bool isImmutableEntity = clrType.GetCustomAttribute<ImmutableEntityAttribute>(false) != null;
+            if (!isImmutableEntity) continue;
+            var tableName = entityType.GetTableName();
+            if (string.IsNullOrEmpty(tableName)) continue;
+            // Pour SQLite, création d'un trigger BEFORE UPDATE/DELETE
+            modelBuilder.Entity(clrType).ToTable(tableName, t =>
+            {
+                t.HasAnnotation("CodeCraftKit:Sql:Immutable:UpdateTrigger",
+                    $"CREATE TRIGGER IF NOT EXISTS trg_no_update_{tableName} BEFORE UPDATE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Immutable entity {tableName} update not allowed'); END;");
+                t.HasAnnotation("CodeCraftKit:Sql:Immutable:DeleteTrigger",
+                    $"CREATE TRIGGER IF NOT EXISTS trg_no_delete_{tableName} BEFORE DELETE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Immutable entity {tableName} delete not allowed'); END;
+");
+            });
+        }
+    }
+
     // Public façade to apply everything
     public static void ApplyAll(this ModelBuilder modelBuilder)
     {
@@ -166,6 +222,8 @@ public static class Extensions
         ApplySensitive(modelBuilder);
         ApplyEncryption(modelBuilder);
         ApplySeeds(modelBuilder);
+        ApplyImmutability(modelBuilder);
+        ApplyDatabaseProtection(modelBuilder);
     }
 }
 

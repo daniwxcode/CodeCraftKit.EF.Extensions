@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="src/CodeCraftKit.EF.Extensions.csproj" />
+  <Project Path="test/CodeCraftKit.EF.Extensions.Tests/CodeCraftKit.EF.Extensions.Tests.csproj" />
 </Solution>
