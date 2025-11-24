@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Package metadata -->
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageId>CodeCraftKit.EFCore.Comments</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>WOAGOU Daniel</Authors>
+    <Description>Automatic SQL comments injection via attributes for EF Core Code First.</Description>
+    <PackageTags>EFCore Comments Documentation Database CodeFirst</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="CodeCraftKit.EF.Comments.csproj" />
+  </ItemGroup>
+
+</Project>
