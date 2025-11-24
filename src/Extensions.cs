@@ -212,11 +212,11 @@ public static class Extensions
             // Pour SQLite, création d'un trigger BEFORE UPDATE/DELETE
             modelBuilder.Entity(clrType).ToTable(tableName, t =>
             {
-                t.HasAnnotation("CodeCraftKit:Sql:Immutable:UpdateTrigger",
+                t.HasComment($"Table protégée : {tableName}");
+                t.Annotation("CodeCraftKit:Sql:Immutable:UpdateTrigger",
                     $"CREATE TRIGGER IF NOT EXISTS trg_no_update_{tableName} BEFORE UPDATE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Protected entity {tableName} update not allowed'); END;");
-                t.HasAnnotation("CodeCraftKit:Sql:Immutable:DeleteTrigger",
-                    $"CREATE TRIGGER IF NOT EXISTS trg_no_delete_{tableName} BEFORE DELETE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Protected entity {tableName} delete not allowed'); END;
-");
+                t.Annotation("CodeCraftKit:Sql:Immutable:DeleteTrigger",
+                    $"CREATE TRIGGER IF NOT EXISTS trg_no_delete_{tableName} BEFORE DELETE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Protected entity {tableName} delete not allowed'); END;");
             });
         }
     }
