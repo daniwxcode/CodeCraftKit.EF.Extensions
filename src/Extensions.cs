@@ -179,12 +179,19 @@ public static class Extensions
                     // Empêcher modification après insertion
                     entityBuilder.Property(prop.Name).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
                 }
+                if (prop.GetCustomAttribute<ProtectedColumnAttribute>(false) != null)
+                {
+                    // Protection colonne, empêcher modification après insertion
+                    entityBuilder.Property(prop.Name).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
+                    entityBuilder.Property(prop.Name).HasAnnotation("CodeCraftKit:ProtectedColumn", true);
+                }
             }
 
-            if (isImmutableEntity)
+            if (isImmutableEntity || clrType.GetCustomAttribute<ProtectedTableAttribute>(false) != null)
             {
                 // Annotation pour usage runtime (ex: interception SaveChanges)
-                entityBuilder.HasAnnotation("CodeCraftKit:ImmutableEntity", true);
+                entityBuilder.HasAnnotation("CodeCraftKit:ImmutableEntity", isImmutableEntity);
+                entityBuilder.HasAnnotation("CodeCraftKit:ProtectedTable", true);
             }
         }
     }
@@ -198,16 +205,17 @@ public static class Extensions
             var clrType = entityType.ClrType;
             if (clrType == null) continue;
             bool isImmutableEntity = clrType.GetCustomAttribute<ImmutableEntityAttribute>(false) != null;
-            if (!isImmutableEntity) continue;
+            bool isProtectedTable = clrType.GetCustomAttribute<ProtectedTableAttribute>(false) != null;
+            if (!isImmutableEntity && !isProtectedTable) continue;
             var tableName = entityType.GetTableName();
             if (string.IsNullOrEmpty(tableName)) continue;
             // Pour SQLite, création d'un trigger BEFORE UPDATE/DELETE
             modelBuilder.Entity(clrType).ToTable(tableName, t =>
             {
                 t.HasAnnotation("CodeCraftKit:Sql:Immutable:UpdateTrigger",
-                    $"CREATE TRIGGER IF NOT EXISTS trg_no_update_{tableName} BEFORE UPDATE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Immutable entity {tableName} update not allowed'); END;");
+                    $"CREATE TRIGGER IF NOT EXISTS trg_no_update_{tableName} BEFORE UPDATE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Protected entity {tableName} update not allowed'); END;");
                 t.HasAnnotation("CodeCraftKit:Sql:Immutable:DeleteTrigger",
-                    $"CREATE TRIGGER IF NOT EXISTS trg_no_delete_{tableName} BEFORE DELETE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Immutable entity {tableName} delete not allowed'); END;
+                    $"CREATE TRIGGER IF NOT EXISTS trg_no_delete_{tableName} BEFORE DELETE ON {tableName} BEGIN SELECT RAISE(FAIL, 'Protected entity {tableName} delete not allowed'); END;
 ");
             });
         }
